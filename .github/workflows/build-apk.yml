@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [campus-explorer-web]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,37 +14,56 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Set up Java
+
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
+
       - name: Install dependencies
         run: npm install
+
       - name: Build web assets
         run: npm run build
+
       - name: Create Android project
         run: npx cap add android
-      - name: Configure Android location permissions
+
+      - name: Add Android location permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          permissions = '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
-          if 'ACCESS_FINE_LOCATION' not in s:
-              s = s.replace('<application', permissions + '    <application', 1)
-          p.write_text(s)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text(encoding="utf-8")
+
+          permissions = [
+              '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+              '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+          ]
+
+          missing = [item for item in permissions if item.split('"')[1] not in content]
+          if missing:
+              marker = "<application"
+              if marker not in content:
+                  raise SystemExit("AndroidManifest.xml has no <application> element")
+              content = content.replace(marker, "\n".join(missing) + "\n    " + marker, 1)
+              manifest.write_text(content, encoding="utf-8")
           PY
+
       - name: Sync Capacitor
         run: npx cap sync android
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
