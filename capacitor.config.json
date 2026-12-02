@@ -1,0 +1,9 @@
+{
+  "appId": "ng.edu.nsuk.campusexplorer",
+  "appName": "NSUK Campus Explorer",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
