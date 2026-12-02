@@ -20,6 +20,9 @@ test('faculty selection shows the current destination and navigation can start',
   await page.getByLabel('Email address').fill('tester@example.com');
   await page.getByRole('button', { name: /Start exploring/ }).click();
 
+  if (await page.locator('.menu-toggle').isVisible()) {
+    await page.locator('.menu-toggle').click();
+  }
   await page.getByRole('button', { name: 'Faculties' }).click();
   const facultyCard = page.locator('.faculty-card').filter({ hasText: 'Faculty of Administration' });
   await expect(facultyCard).toBeVisible();
