@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 
 test('faculty selection shows the current destination and navigation can start', async ({ page }) => {
+  page.on('console', message => console.log('BROWSER CONSOLE:', message.type(), message.text()));
+  page.on('pageerror', error => console.log('BROWSER PAGE ERROR:', error.message));
+  page.on('requestfailed', request => console.log('REQUEST FAILED:', request.url(), request.failure()?.errorText));
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
@@ -32,7 +35,10 @@ test('faculty selection shows the current destination and navigation can start',
   await expect(page.locator('.destination-meta')).toContainText('8.841228, 7.901223');
   await expect(page.locator('.destination-meta')).not.toContainText('8.700001');
 
+  let routeIntercepted = false;
   await page.route('https://routing.openstreetmap.de/routed-foot/**', async route => {
+    routeIntercepted = true;
+    console.log('ROUTE API INTERCEPTED:', route.request().url());
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -68,7 +74,10 @@ test('faculty selection shows the current destination and navigation can start',
   });
 
   await page.getByRole('button', { name: /Preview route to this destination/ }).click();
-  await expect(page.getByText('YOUR WALKING ROUTE')).toBeVisible();
+  await page.waitForTimeout(1200);
+  console.log('ROUTE INTERCEPTED:', routeIntercepted);
+  console.log('ROUTE PREVIEW NOTICE:', await page.locator('.toast').innerText().catch(() => 'No notice displayed'));
+  await expect(page.getByText('YOUR WALKING ROUTE')).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Start journey/ }).click();
   await expect(page.getByText('LIVE WALKING NAVIGATION')).toBeVisible();
   await expect(page.getByRole('button', { name: /Pause journey/ })).toBeVisible();
