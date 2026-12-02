@@ -92,24 +92,55 @@ async function getWalkingRoute(from,to){
 function CampusBuddy(){
   const [line,setLine]=useState(0);
   const [speaking,setSpeaking]=useState(false);
+  const [voiceMessage,setVoiceMessage]=useState('Tap to hear me! 🔊');
+  const [position,setPosition]=useState(null);
+  const dragRef=useRef(null);
+  const suppressClick=useRef(false);
   const lines=["Hiii, explorer! 🌸 Welcome to NSUK! Ready for an adventure?","Psst… there are faculties to discover and quests to complete! ⭐","You’ve got this! Let’s explore the campus together! 💖","Every great explorer earns stars. Keep going! ✨"];
   function talk(nextLine=line){
     const message=lines[nextLine];
-    if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){setSpeaking(false);return;}
-    window.speechSynthesis.cancel();
+    if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){
+      setSpeaking(false);setVoiceMessage('Voice is not supported here. Try Chrome on your phone.');return;
+    }
+    const synth=window.speechSynthesis;
+    synth.cancel();
     const utterance=new SpeechSynthesisUtterance(message);
-    utterance.lang='en-NG';utterance.rate=.92;utterance.pitch=1.25;
-    utterance.onstart=()=>setSpeaking(true);utterance.onend=()=>setSpeaking(false);utterance.onerror=()=>setSpeaking(false);
-    window.speechSynthesis.speak(utterance);
+    const voices=synth.getVoices();
+    const voice=voices.find(v=>/^en-NG/i.test(v.lang))||voices.find(v=>/^en-GB/i.test(v.lang))||voices.find(v=>/^en/i.test(v.lang));
+    if(voice)utterance.voice=voice;
+    utterance.lang=voice?.lang||'en-GB';utterance.rate=.9;utterance.pitch=1.18;utterance.volume=1;
+    utterance.onstart=()=>{setSpeaking(true);setVoiceMessage('Speaking… 🔊');};
+    utterance.onend=()=>{setSpeaking(false);setVoiceMessage('Tap to hear me again! 🔊');};
+    utterance.onerror=()=>{setSpeaking(false);setVoiceMessage('No device voice available. Check your phone text-to-speech settings.');};
+    setVoiceMessage('Getting my voice ready…');
+    synth.speak(utterance);
   }
-  function nextLine(){const next=(line+1)%lines.length;setLine(next);talk(next);}
-  return <div className="campus-buddy" aria-label="Animated campus guide">
-    <button className="buddy-speech" onClick={()=>talk()} aria-live="polite">{lines[line]} <span>{speaking?'Speaking… 🔊':'Tap to hear me! 🔊'}</span></button>
-    <button className={'buddy-character '+(speaking?'is-speaking':'')} onClick={nextLine} aria-label="Hear your campus guide speak">
+  function nextLine(){if(suppressClick.current){suppressClick.current=false;return;}const next=(line+1)%lines.length;setLine(next);talk(next);}
+  function startDrag(e){
+    if(e.button!==undefined&&e.button!==0)return;
+    const rect=e.currentTarget.parentElement.getBoundingClientRect();
+    dragRef.current={pointerId:e.pointerId,offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top,startX:e.clientX,startY:e.clientY,moved:false};
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+  function moveDrag(e){
+    const d=dragRef.current;if(!d||d.pointerId!==e.pointerId)return;
+    if(Math.abs(e.clientX-d.startX)+Math.abs(e.clientY-d.startY)>6)d.moved=true;
+    if(!d.moved)return;
+    suppressClick.current=true;
+    const buddy=e.currentTarget.parentElement;
+    const maxX=Math.max(8,window.innerWidth-buddy.offsetWidth-8);
+    const maxY=Math.max(8,window.innerHeight-buddy.offsetHeight-8);
+    setPosition({x:Math.max(8,Math.min(maxX,e.clientX-d.offsetX)),y:Math.max(8,Math.min(maxY,e.clientY-d.offsetY))});
+  }
+  function endDrag(e){if(dragRef.current?.pointerId===e.pointerId){if(dragRef.current.moved)suppressClick.current=true;dragRef.current=null;}}
+  return <div className="campus-buddy" aria-label="Movable cartoon campus guide" style={position?{left:position.x,top:position.y,right:'auto',bottom:'auto'}:undefined}>
+    <button className="buddy-speech" onClick={()=>talk()} aria-live="polite">{lines[line]} <span>{voiceMessage}</span></button>
+    <button className={'buddy-character '+(speaking?'is-speaking':'')} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={nextLine} aria-label="Drag or tap your campus guide to move or hear her speak">
       <span className="buddy-sparkle sparkle-a">✦</span><span className="buddy-sparkle sparkle-b">♡</span>
       <span className="buddy-hair"><i></i></span><span className="buddy-face"><i className="buddy-eye eye-left"></i><i className="buddy-eye eye-right"></i><i className="buddy-blush blush-left"></i><i className="buddy-blush blush-right"></i><i className="buddy-mouth"></i></span>
       <span className="buddy-body"><i className="buddy-bow">🎀</i></span>
     </button>
+    <span className="buddy-move-tip">✋ Drag me anywhere</span>
   </div>;
 }
 
