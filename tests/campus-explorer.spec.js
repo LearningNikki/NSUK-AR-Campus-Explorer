@@ -5,6 +5,8 @@ test('faculty selection shows the current destination and navigation can start',
   page.on('pageerror', error => console.log('BROWSER PAGE ERROR:', error.message));
   page.on('requestfailed', request => console.log('REQUEST FAILED:', request.url(), request.failure()?.errorText));
   await page.goto('/');
+  await page.context().grantPermissions(['geolocation'], { origin: 'http://127.0.0.1:4173' });
+  await page.context().setGeolocation({ latitude: 8.84316, longitude: 7.90663 });
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('nsuk_landmarks', JSON.stringify([{
@@ -77,6 +79,7 @@ test('faculty selection shows the current destination and navigation can start',
   await page.waitForTimeout(1200);
   console.log('ROUTE INTERCEPTED:', routeIntercepted);
   console.log('ROUTE PREVIEW NOTICE:', await page.locator('.toast').innerText().catch(() => 'No notice displayed'));
+  await expect.poll(() => routeIntercepted, { timeout: 10000 }).toBe(true);
   await expect(page.getByText('YOUR WALKING ROUTE')).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Start journey/ }).click();
   await expect(page.getByText('LIVE WALKING NAVIGATION')).toBeVisible();
