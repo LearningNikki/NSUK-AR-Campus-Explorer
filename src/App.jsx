@@ -45,6 +45,7 @@ const loadCampusPins = () => {
 const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const pinIcon = L.divIcon({ className:'custom-pin', html:'<span></span>', iconSize:[22,22], iconAnchor:[11,11] });
 const selectedPinIcon = L.divIcon({ className:'custom-pin selected', html:'<span></span>', iconSize:[30,30], iconAnchor:[15,15] });
+const userLocationIcon = L.divIcon({ className:'user-location-marker', html:'<span></span>', iconSize:[26,26], iconAnchor:[13,13] });
 const explorerIcon = L.divIcon({ className:'explorer-marker', html:'<span>🧑‍🚶</span>', iconSize:[42,42], iconAnchor:[21,21] });
 const haversine = (a,b) => { const rad=v=>v*Math.PI/180; const dLat=rad(b[0]-a[0]),dLng=rad(b[1]-a[1]); const x=Math.sin(dLat/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLng/2)**2; return 6371000*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); };
 async function getWalkingRoute(from,to){ const url='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+from[1]+','+from[0]+';'+to[1]+','+to[0]+'?overview=full&geometries=geojson&steps=true'; const response=await fetch(url); if(!response.ok) throw new Error('The walking route service is unavailable right now. Please try again.'); const data=await response.json(); if(data.code!=='Ok'||!data.routes?.[0]) throw new Error('No mapped walking route was found between these points. The campus paths may not yet be mapped.'); const r=data.routes[0]; return {coordinates:r.geometry.coordinates.map(([lng,lat])=>[lat,lng]),distance:r.distance,duration:r.duration,steps:(r.legs||[]).flatMap(l=>l.steps||[]).map(st=>({instruction:st.maneuver?.type==='arrive'?'You have arrived.':(st.maneuver?.modifier?st.maneuver.modifier+' ': '')+(st.name?'onto '+st.name:st.maneuver?.type==='depart'?'Start walking':'Continue walking'),distance:st.distance,location:[st.maneuver.location[1],st.maneuver.location[0]]}))}; }
@@ -59,7 +60,7 @@ function MapView({ landmarks, selected, onSelect, userPosition, mapCenter, route
     <FollowUser position={userPosition} active={navigating} />
     {landmarks.filter(p=>Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))).map(p=><Marker key={p.id} position={[Number(p.lat),Number(p.lng)]} icon={selected?.name===p.name?selectedPinIcon:pinIcon} eventHandlers={{click:()=>onSelect(p)}}><Popup><b>{p.name}</b><br/>{p.category || 'Campus point'}</Popup></Marker>)}
     {routeCoordinates?.length>1 && <Polyline positions={routeCoordinates} pathOptions={{color:'#1d7454',weight:6,opacity:.88}}/>}
-    {userPosition && <Marker position={userPosition} icon={navigating?explorerIcon:undefined}><Popup>{navigating?'You are here — explorer moving with your GPS':'Your current location'}</Popup></Marker>}
+    {userPosition && <Marker position={userPosition} icon={navigating?explorerIcon:userLocationIcon}><Popup>{navigating?'You are here — explorer moving with your GPS':'Your current location'}</Popup></Marker>}
   </MapContainer>;
 }
 
