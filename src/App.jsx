@@ -48,7 +48,46 @@ const selectedPinIcon = L.divIcon({ className:'custom-pin selected', html:'<span
 const userLocationIcon = L.divIcon({ className:'user-location-marker', html:'<span></span>', iconSize:[26,26], iconAnchor:[13,13] });
 const explorerIcon = L.divIcon({ className:'explorer-marker', html:'<span>🧑‍🚶</span>', iconSize:[42,42], iconAnchor:[21,21] });
 const haversine = (a,b) => { const rad=v=>v*Math.PI/180; const dLat=rad(b[0]-a[0]),dLng=rad(b[1]-a[1]); const x=Math.sin(dLat/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLng/2)**2; return 6371000*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); };
-async function getWalkingRoute(from,to){ const url='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+from[1]+','+from[0]+';'+to[1]+','+to[0]+'?overview=full&geometries=geojson&steps=true'; const response=await fetch(url); if(!response.ok) throw new Error('The walking route service is unavailable right now. Please try again.'); const data=await response.json(); if(data.code!=='Ok'||!data.routes?.[0]) throw new Error('No mapped walking route was found between these points. The campus paths may not yet be mapped.'); const r=data.routes[0]; return {coordinates:r.geometry.coordinates.map(([lng,lat])=>[lat,lng]),distance:r.distance,duration:r.duration,steps:(r.legs||[]).flatMap(l=>l.steps||[]).map(st=>({instruction:st.maneuver?.type==='arrive'?'You have arrived.':(st.maneuver?.modifier?st.maneuver.modifier+' ': '')+(st.name?'onto '+st.name:st.maneuver?.type==='depart'?'Start walking':'Continue walking'),distance:st.distance,location:[st.maneuver.location[1],st.maneuver.location[0]]}))}; }
+function formatRouteInstruction(step){
+  const maneuver=step.maneuver||{};
+  const type=String(maneuver.type||'continue').replaceAll('_',' ');
+  const modifier=String(maneuver.modifier||'').replaceAll('_',' ');
+  const street=String(step.name||'').trim();
+  const onto=street?' onto '+street:'';
+  const on=street?' on '+street:'';
+  if(type==='arrive') return 'You have arrived at your destination.';
+  if(type==='depart') return 'Start '+(modifier||'straight')+on+'.';
+  if(type==='turn') return 'Turn '+(modifier||'as indicated')+onto+'.';
+  if(type==='continue') return 'Continue '+(modifier||'straight')+on+'.';
+  if(type==='merge') return 'Merge '+(modifier||'with the road ahead')+onto+'.';
+  if(type==='fork') return 'Keep '+(modifier||'straight')+onto+'.';
+  if(type==='end of road') return 'At the end of the road, turn '+(modifier||'as indicated')+onto+'.';
+  if(type==='roundabout'||type==='rotary') return 'Enter the roundabout'+(modifier?', then take the '+modifier+' exit':'')+onto+'.';
+  if(type==='exit roundabout'||type==='exit rotary') return 'Exit the roundabout'+onto+'.';
+  if(type==='on ramp'||type==='off ramp') return (type==='on ramp'?'Take the ramp':'Leave the ramp')+(modifier?' '+modifier:'')+onto+'.';
+  return type.charAt(0).toUpperCase()+type.slice(1)+(modifier?' '+modifier:'')+onto+'.';
+}
+async function getWalkingRoute(from,to){
+  const url='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+from[1]+','+from[0]+';'+to[1]+','+to[0]+'?overview=full&geometries=geojson&steps=true';
+  const response=await fetch(url);
+  if(!response.ok) throw new Error('The walking route service is unavailable right now. Please try again.');
+  const data=await response.json();
+  if(data.code!=='Ok'||!data.routes?.[0]) throw new Error('No mapped walking route was found between these points. The campus paths may not yet be mapped.');
+  const r=data.routes[0];
+  const coordinates=(r.geometry?.coordinates||[]).map(([lng,lat])=>[lat,lng]);
+  const steps=(r.legs||[]).flatMap(l=>l.steps||[]).map(st=>{
+    const maneuver=st.maneuver||{};
+    const rawLocation=Array.isArray(maneuver.location)?maneuver.location:[coordinates[0]?.[1],coordinates[0]?.[0]];
+    const location=[Number(rawLocation[1]),Number(rawLocation[0])];
+    let routeIndex=0,best=Infinity;
+    coordinates.forEach((point,index)=>{
+      const distance=haversine(location,point);
+      if(distance<best){best=distance;routeIndex=index;}
+    });
+    return {instruction:formatRouteInstruction(st),distance:Number(st.distance)||0,location,routeIndex};
+  });
+  return {coordinates,distance:r.distance,duration:r.duration,steps};
+}
 
 function Recenter({ center }) { const map=useMap(); useEffect(()=>{ if(center) map.flyTo(center, 17, {duration:1.2}); },[center,map]); return null; }
 function FollowUser({ position, active }) { const map=useMap(); useEffect(()=>{ if(active&&position) map.panTo(position,{animate:true,duration:.45}); },[position,active,map]); return null; }
@@ -151,7 +190,7 @@ export default function App() {
   function startJourney(){if(!route)return;setNavigating(true);setNavPosition(userPosition||route.origin);setMapCenter(userPosition||route.origin);setNotice('Journey started. Follow the green route and keep your location enabled.');sayGuidance(route.steps[0]?.instruction||'Start walking');}
   function stopJourney(){setNavigating(false);setOffRoute(false);if('speechSynthesis' in window)window.speechSynthesis.cancel();setNotice('Journey paused.');}
   async function recalculateRoute(position){if(!route||Date.now()-rerouteAt.current<15000)return;rerouteAt.current=Date.now();try{const updated=await getWalkingRoute(position,[Number(route.destination.lat),Number(route.destination.lng)]);setRoute({...updated,destination:route.destination,origin:position});setRemainingDistance(updated.distance);setRemainingTime(updated.duration);setRouteProgress(0);setOffRoute(false);setNextInstruction(updated.steps[0]?.instruction||'Continue walking');sayGuidance('Route updated. '+(updated.steps[0]?.instruction||'Continue walking'));}catch{setNotice('You are off route. Please return to the green path; route recalculation is unavailable.');}}
-  useEffect(()=>{if(!navigating||!route||!navigator.geolocation)return;const watch=navigator.geolocation.watchPosition(pos=>{const c=[pos.coords.latitude,pos.coords.longitude];setNavPosition(c);setUserPosition(c);const speed=Math.max(0,(pos.coords.speed||0)*3.6);setSpeedKmh(speed);let best=Infinity,bestIndex=0;route.coordinates.forEach((pt,i)=>{const d=haversine(c,pt);if(d<best){best=d;bestIndex=i;}});const progress=route.coordinates.length>1?bestIndex/(route.coordinates.length-1):0;setRouteProgress(progress);const remaining=route.distance*(1-progress);setRemainingDistance(remaining);const seconds=speed>0.5?remaining/(speed/3.6):remaining/1.2;setRemainingTime(seconds);const wrong=best>45;setOffRoute(wrong);if(wrong){sayGuidance('You are moving away from the route. Please turn back toward the green path.');recalculateRoute(c);return;}const steps=route.steps||[];const upcoming=steps.find(st=>haversine(c,st.location)>18)||steps[steps.length-1];if(upcoming){setNextInstruction(upcoming.instruction);if(haversine(c,upcoming.location)<35)sayGuidance(upcoming.instruction);}if(remaining<18){setNavigating(false);setRouteProgress(1);setRemainingDistance(0);setRemainingTime(0);sayGuidance('You have arrived at '+route.destination.name+'.');setNotice('You have arrived at '+route.destination.name+'.');}},()=>setNotice('GPS signal lost. Check that location permission is enabled.'),{enableHighAccuracy:true,maximumAge:1500,timeout:12000});return()=>navigator.geolocation.clearWatch(watch);},[navigating,route]);
+  useEffect(()=>{if(!navigating||!route||!navigator.geolocation)return;const watch=navigator.geolocation.watchPosition(pos=>{const c=[pos.coords.latitude,pos.coords.longitude];setNavPosition(c);setUserPosition(c);const speed=Math.max(0,(pos.coords.speed||0)*3.6);setSpeedKmh(speed);let best=Infinity,bestIndex=0;route.coordinates.forEach((pt,i)=>{const d=haversine(c,pt);if(d<best){best=d;bestIndex=i;}});const progress=route.coordinates.length>1?bestIndex/(route.coordinates.length-1):0;setRouteProgress(progress);const remaining=route.distance*(1-progress);setRemainingDistance(remaining);const seconds=speed>0.5?remaining/(speed/3.6):remaining/1.2;setRemainingTime(seconds);const wrong=best>45;setOffRoute(wrong);if(wrong){sayGuidance('You are moving away from the route. Please turn back toward the green path.');recalculateRoute(c);return;}const steps=route.steps||[];const upcoming=steps.find(st=>st.routeIndex>=bestIndex&&haversine(c,st.location)>18)||steps.find(st=>st.routeIndex>bestIndex)||steps[steps.length-1];if(upcoming){setNextInstruction(upcoming.instruction);if(haversine(c,upcoming.location)<35)sayGuidance(upcoming.instruction);}if(remaining<18){setNavigating(false);setRouteProgress(1);setRemainingDistance(0);setRemainingTime(0);sayGuidance('You have arrived at '+route.destination.name+'.');setNotice('You have arrived at '+route.destination.name+'.');}},()=>setNotice('GPS signal lost. Check that location permission is enabled.'),{enableHighAccuracy:true,maximumAge:1500,timeout:12000});return()=>navigator.geolocation.clearWatch(watch);},[navigating,route]);
   function finishQuest(id){if(completed.includes(id))return;setCompleted(v=>[...v,id]);setPoints(v=>v+20);setNotice('Challenge completed! You earned 20 points.');}
   const quests=[{id:'map',title:'Map Explorer',detail:'Open the campus map and locate your position.',reward:20},{id:'profile',title:'Campus Ready',detail:'Create your local explorer profile.',reward:20},{id:'pin',title:'Landmark Mapper',detail:'Add a campus point after confirming its GPS coordinates.',reward:20}];
   const doneQuest=(id)=>id==='map'?tab==='Explore':id==='profile'?!!profile:landmarks.length>0;
