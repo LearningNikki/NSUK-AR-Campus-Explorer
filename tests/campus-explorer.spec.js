@@ -81,7 +81,9 @@ test('faculty selection shows the current destination and navigation can start',
   console.log('ROUTE PREVIEW NOTICE:', await page.locator('.toast').innerText().catch(() => 'No notice displayed'));
   await expect.poll(() => routeIntercepted, { timeout: 10000 }).toBe(true);
   await expect(page.getByText('YOUR WALKING ROUTE')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.next-direction b')).toContainText('Start straight on Campus Road.');
   await page.getByRole('button', { name: /Start journey/ }).click();
   await expect(page.getByText('LIVE WALKING NAVIGATION')).toBeVisible();
+  await expect(page.locator('.next-direction b')).toContainText('Continue along the mapped route');
   await expect(page.getByRole('button', { name: /Pause journey/ })).toBeVisible();
 });
