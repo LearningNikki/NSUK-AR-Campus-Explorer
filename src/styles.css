@@ -178,3 +178,17 @@ h2{color:#57446d}.eyebrow{color:#bd65a0!important;letter-spacing:.12em!important
 .badge-progress{font-size:11px;color:#927f9e;margin:8px 0 0}
 .buddy-character.is-speaking .buddy-mouth{animation-duration:.18s}
 @media(max-width:680px){.badge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.achievement-badge{min-height:135px}.quest-locked{font-size:9px;padding:8px}}
+
+
+/* Movable mascot controls: keep the guide compact and let explorers move her out of the way. */
+.campus-buddy{z-index:650;max-width:min(230px,calc(100vw - 20px));gap:3px;touch-action:pan-y}
+.buddy-character{width:82px;height:104px;transform:scale(.82);transform-origin:bottom right;margin:0 -7px -8px 0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.buddy-character:active{cursor:grabbing}
+.buddy-speech{max-width:min(210px,calc(100vw - 28px));font-size:11px;padding:9px 12px}
+.buddy-move-tip{display:block;margin-right:5px;padding:4px 8px;border-radius:20px;background:#fff7ce;color:#8b6395;border:1px solid #f7df9d;font:800 9px 'Nunito',sans-serif;box-shadow:0 2px 7px #70459e16;pointer-events:none}
+@media(max-width:680px){
+ .campus-buddy{right:7px;bottom:8px;gap:2px}
+ .buddy-character{transform:scale(.72);margin:0 -12px -13px 0}
+ .buddy-speech{max-width:min(185px,calc(100vw - 24px));font-size:10px;padding:8px 10px}
+ .buddy-move-tip{font-size:8px}
+}
