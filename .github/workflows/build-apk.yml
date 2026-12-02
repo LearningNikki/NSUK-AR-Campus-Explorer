@@ -35,11 +35,9 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          marker = '<manifest'
-          idx = s.find('>')
-          permissions = '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\\n'
+          permissions = '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
           if 'ACCESS_FINE_LOCATION' not in s:
-              s = s[:idx+1] + '\\n' + permissions + s[idx+1:]
+              s = s.replace('<application', permissions + '    <application', 1)
           p.write_text(s)
           PY
       - name: Sync Capacitor
