@@ -7,6 +7,7 @@ const defaultCenter = [8.84316, 7.90663]; // Publicly mapped NSUK campus-level r
 const seedFaculties = [
   { id:'admin', name:'Faculty of Administration', short:'ADM', description:'Administration, accounting, banking and finance, business administration and related departments.', status:'Public map pin', campus:'Keffi Main Campus' },
   { id:'agri', name:'Faculty of Agriculture', short:'AGR', description:'Agricultural programmes based at the Shabu-Lafia campus.', status:'Campus location listed', campus:'Shabu-Lafia Campus' },
+  { id:'eng', name:'Faculty of Engineering', short:'ENG', description:'Engineering programmes based at the Gudi campus.', status:'Campus location listed', campus:'Gudi Campus' },
   { id:'arts', name:'Faculty of Arts', short:'ART', description:'Arts and humanities programmes including languages, history and theatre studies.', status:'Online map lookup', campus:'Keffi Main Campus' },
   { id:'edu', name:'Faculty of Education', short:'EDU', description:'Teacher education, educational foundations, management and guidance and counselling.', status:'Public map pin', campus:'Keffi Main Campus' },
   { id:'env', name:'Faculty of Environmental Sciences', short:'ENV', description:'Environmental management, geography and urban and regional planning programmes.', status:'Online map lookup', campus:'Keffi Main Campus' },
@@ -16,6 +17,8 @@ const seedFaculties = [
 ];
 const read = (key, fallback) => { try { const v=localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
 const publicFacultyPins = [
+  { id:'public-agriculture', name:'Faculty of Agriculture', lat:8.56147, lng:8.54885, category:'Faculty', source:'Published Shabu-Lafia campus field-study coordinate range (centre point)', coordinateStatus:'Campus research coordinate; approximate campus reference, not an individual building pin' },
+  { id:'public-engineering', name:'Faculty of Engineering', lat:8.879706, lng:8.262388, category:'Faculty', source:'Published NSUK Gudi campus field-trip GPS record', coordinateStatus:'Published GPS record; not recently field-verified' },
   { id:'public-admin', name:'Faculty of Administration', lat:8.8412275, lng:7.9012227, category:'Faculty', source:'Public place listing — Plus Code RWR2+FFX', coordinateStatus:'Public map listing; not field-verified' },
   { id:'public-education', name:'Faculty of Education', lat:8.8419525, lng:7.9045977, category:'Faculty', source:'Public place listing — Plus Code RWR3+QRQ', coordinateStatus:'Public map listing; not field-verified' },
   { id:'public-law', name:'Faculty of Law', lat:8.8406525, lng:7.8884727, category:'Faculty', source:'Public place listing — Plus Code VVRQ+799', coordinateStatus:'Public map listing; not field-verified' },
