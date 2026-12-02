@@ -10,3 +10,65 @@
 
 
 .user-location-marker{background:transparent;border:0}.user-location-marker span{display:block;width:20px;height:20px;border:4px solid #fff;border-radius:50%;background:#2879d0;box-shadow:0 0 0 5px #2879d044,0 2px 8px #0004}
+
+
+/* Soft rose + graphite visual refresh */
+:root{--green:#514b56;--green2:#b85e88;--lime:#f8dce9;--gold:#d7a6bb;--muted:#777681;--line:#e8e2e7;--panel:#fff}
+body,.app-shell,.login-screen{background:#f5f3f6;color:#35323a}
+.sidebar{background:#37343d;color:#f8f1f6}
+.brand-mark,.brand-mark.small{background:#f3cddd;color:#594353}
+.nav-link.active,.nav-link:hover{background:#5a4b5a;color:#fff5fa}
+.nav-count{background:#76566b;color:#fff}
+.topbar{background:#fbf9fb;border-color:#e8e2e7}
+.primary{background:#b85e88;color:#fff}
+.primary:hover{background:#9f4c74}
+.outline{border-color:#e6dce4;color:#514b56}
+.text-link{color:#a44f79}
+.icon-btn:hover{background:#f7eaf1}
+.points-pill{background:#fff2f7;border-color:#f1dbe6;color:#965171}
+.stat-icon.green{background:#f8e5ee;color:#a34d77}
+.stat-icon.gold{background:#f7edf1;color:#9a647c}
+.stat-icon.lilac{background:#eeeaf2;color:#75627f}
+.map-wrap{background:#eeebef}
+.quick-faculty{background:#fcf9fb;border-color:#eee6ec;color:#4e4650}
+.faculty-monogram{background:#f7e3ed;color:#9d4e75}
+.quest-panel{background:#514653;border-color:#514653}
+.quest-panel .eyebrow{color:#f3cddd}
+.quest-icon{background:#71576b;color:#ffeaf3}
+.quest-panel .primary{background:#f3cddd;color:#514653}
+.status-tag{color:#91536f;background:#fbedf3}
+.directory-note{color:#a34d77}
+.directory-note b{color:#514653}
+.completed-btn{border-color:#efd4e0;background:#fff0f6;color:#9f4d75}
+.profile-avatar{background:#f3cddd;color:#514653}
+.profile-card .status-tag{background:#fbedf3}
+.profile-info .privacy-row{color:#a34d77}
+.footer{color:#89818a}
+.custom-pin span{background:#c76c97}
+.navigation-panel{border-color:#eadfe7}
+.route-progress{background:#f1e8ee}
+.route-progress span{background:#c56b95}
+.next-direction{background:#fff0f6;color:#925071}
+.login-card .brand-mark{background:#f3cddd;color:#514653}
+.login-card h1 em{color:#b85e88}
+.login-form input,.login-form select{border-color:#e6dce4;color:#514653}
+.login-form input:focus,.login-form select:focus{border-color:#c56b95;box-shadow:0 0 0 3px #c56b9518}
+.login-art{background:#514653;color:#f8dce9}
+.orbit{border-color:#d6a9c255}
+.art-compass{border-color:#d6a9c255;color:#f8dce9;box-shadow:0 0 80px #f8dce913}
+.art-label{color:#f1d9e5}
+.art-label span{color:#e8b2cb}
+.art-caption{color:#f8edf3}
+.user-location-marker span{background:#b85e88}
+.faculty-card{padding:0;overflow:hidden;border-color:#e8dfe6;box-shadow:0 4px 18px #51465308}
+.faculty-photo{height:176px;position:relative;overflow:hidden;background:linear-gradient(135deg,#f8e4ed,#e7e1eb)}
+.faculty-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.faculty-photo-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#9c5b7b;background:linear-gradient(135deg,#f8e4ed 0%,#e8e1ec 100%)}
+.faculty-photo-fallback span{font:800 15px Manrope;letter-spacing:.12em}
+.faculty-photo-fallback.no-photo b{font:800 22px Manrope;letter-spacing:.1em}
+.faculty-photo-fallback.no-photo span{font:600 10px 'DM Sans';letter-spacing:.03em;color:#8a7482}
+.photo-credit{position:absolute;z-index:2;bottom:8px;right:9px;background:#29242dbd;color:white;padding:4px 7px;border-radius:6px;font-size:8px;letter-spacing:.03em}
+.faculty-card-content{padding:16px 18px 18px}
+.faculty-card-content h3{min-height:42px}
+.faculty-card-content>p{min-height:56px}
+@media(max-width:680px){.faculty-photo{height:190px}}
