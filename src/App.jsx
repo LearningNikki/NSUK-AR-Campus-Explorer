@@ -90,34 +90,41 @@ async function getWalkingRoute(from,to){
 }
 
 function playBuddyVoice(message,onStatus=()=>{}){
-  // Prefer Android/browser text-to-speech; fall back to online speech audio.
-  try{
-    if('speechSynthesis' in window && typeof SpeechSynthesisUtterance!=='undefined'){
-      window.speechSynthesis.cancel();
-      const utterance=new SpeechSynthesisUtterance(message);
-      utterance.lang='en-NG'; utterance.rate=0.92; utterance.pitch=1.08; utterance.volume=1;
-      const voices=window.speechSynthesis.getVoices();
-      const preferred=voices.find(v=>/female|woman|zira|samantha|google uk english female/i.test(v.name+' '+v.voiceURI))||voices.find(v=>/^en/i.test(v.lang));
-      if(preferred) utterance.voice=preferred;
-      utterance.onstart=()=>onStatus('playing');
-      utterance.onend=()=>onStatus('ready');
-      utterance.onerror=()=>onlineFallback();
-      window.speechSynthesis.speak(utterance);
-      if(window.speechSynthesis.pending||window.speechSynthesis.speaking)return {pause:()=>window.speechSynthesis.cancel()};
-    }
-  }catch(e){}
-  return onlineFallback();
-  function onlineFallback(){
-    const audio=new Audio();
+  let fallbackStarted=false;
+  let startTimer=null;
+  let audio=null;
+  const onlineFallback=()=>{
+    if(fallbackStarted)return audio;
+    fallbackStarted=true;
+    if(startTimer)clearTimeout(startTimer);
+    try{window.speechSynthesis?.cancel();}catch(e){}
+    audio=new Audio();
     audio.preload='auto'; audio.volume=1;
-    audio.onplaying=()=>onStatus('playing'); audio.onended=()=>onStatus('ready');
+    audio.onplaying=()=>onStatus('playing');
+    audio.onended=()=>onStatus('ready');
     audio.onerror=()=>onStatus('error');
     audio.src='https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q='+encodeURIComponent(message);
     audio.play().catch(()=>onStatus('error'));
     return audio;
-  }
+  };
+  try{
+    if('speechSynthesis' in window && typeof SpeechSynthesisUtterance!=='undefined'){
+      window.speechSynthesis.cancel();
+      const utterance=new SpeechSynthesisUtterance(message);
+      utterance.lang='en-US'; utterance.rate=0.9; utterance.pitch=1.12; utterance.volume=1;
+      const voices=window.speechSynthesis.getVoices();
+      const preferred=voices.find(v=>/female|woman|zira|samantha|google.*female/i.test(v.name+' '+v.voiceURI))||voices.find(v=>/^en/i.test(v.lang));
+      if(preferred)utterance.voice=preferred;
+      utterance.onstart=()=>{if(startTimer)clearTimeout(startTimer);onStatus('playing');};
+      utterance.onend=()=>{if(startTimer)clearTimeout(startTimer);onStatus('ready');};
+      utterance.onerror=()=>onlineFallback();
+      startTimer=setTimeout(()=>{if(!fallbackStarted&&!window.speechSynthesis.speaking)onlineFallback();},2500);
+      window.speechSynthesis.speak(utterance);
+      return {pause:()=>{if(startTimer)clearTimeout(startTimer);window.speechSynthesis.cancel();if(audio)audio.pause();}};
+    }
+  }catch(e){}
+  return onlineFallback();
 }
-
 function CampusBuddy({explorerName}){
   const [line,setLine]=useState(0);
   const [showBubble,setShowBubble]=useState(false);
