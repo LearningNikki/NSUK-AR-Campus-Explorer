@@ -325,7 +325,7 @@ export default function App() {
     setAuthLoading(true);setNotice('');
     try{
       if(authMode==='signup'){
-        const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{display_name:name.trim()}}});
+        const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{display_name:name.trim()},emailRedirectTo:'https://learningnikki.github.io/NSUK-AR-Campus-Explorer/'}});
         if(error)throw error;
         if(!data.session){setNotice('Account created. Check your email for the confirmation link, then return here and sign in.');setAuthMode('signin');}
         else setNotice('Account created successfully. Welcome to NSUK Campus Explorer!');
