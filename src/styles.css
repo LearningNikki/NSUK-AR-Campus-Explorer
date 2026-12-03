@@ -199,3 +199,13 @@ h2{color:#57446d}.eyebrow{color:#bd65a0!important;letter-spacing:.12em!important
 .buddy-character:active{opacity:.96}
 .buddy-speech{background:rgba(255,250,253,.82);border-color:rgba(244,205,228,.78);box-shadow:0 4px 0 rgba(233,213,237,.62),0 8px 20px rgba(112,69,158,.10);backdrop-filter:blur(5px)}
 .buddy-move-tip{align-self:center;margin:0 0 2px;padding:3px 9px;background:rgba(255,247,206,.76);border-color:rgba(247,223,157,.72);box-shadow:0 2px 6px rgba(112,69,158,.10);font-size:9px}
+
+/* Expandable faculty department directory */
+.department-toggle{width:100%;display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 12px;border:2px solid #f4ddec;border-radius:14px;background:#fff6fb;color:#a44f91;font:900 11px 'Nunito',sans-serif;text-align:left}
+.department-toggle span{margin-left:auto;min-width:23px;height:23px;display:grid;place-items:center;border-radius:50%;background:#ffe3f0;color:#a34d83}
+.department-toggle .turned{transform:rotate(90deg)}
+.department-list{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:9px 0 12px;padding:10px;border-radius:15px;background:linear-gradient(135deg,#fff7fb,#f5f0ff)}
+.department-list button{min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 9px;border:1px solid #f1deec;border-radius:11px;background:#fff;color:#69547f;text-align:left;font:800 10px 'Nunito',sans-serif}
+.department-list button:hover{background:#ffeaf4;border-color:#edb9d3}
+.department-modal p{line-height:1.65;color:#7d718c}
+@media(max-width:420px){.department-list{grid-template-columns:1fr}}
