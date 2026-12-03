@@ -4,6 +4,7 @@ import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Compass, Map as MapIcon, GraduationCap, Trophy, UserRound, Search, LocateFixed, Navigation, BookOpen, MapPin, ArrowUpRight, LogOut, Plus, CheckCircle2, LockKeyhole, Sparkles, Menu, X, ChevronRight, Target, Award, Clock3 } from 'lucide-react';
+import { supabase, isSupabaseConfigured } from './lib/supabase.js';
 
 const defaultCenter = [8.84316, 7.90663]; // Publicly mapped NSUK campus-level reference point; not a faculty building.
 const seedFaculties = [
@@ -207,9 +208,14 @@ function MapView({ landmarks, selected, onSelect, userPosition, mapCenter, route
 }
 
 export default function App() {
-  const [profile,setProfile]=useState(()=>read('nsuk_profile',null));
+  const [profile,setProfile]=useState(()=>isSupabaseConfigured?null:read('nsuk_profile',null));
   const [name,setName]=useState('');
   const [email,setEmail]=useState('');
+  const [password,setPassword]=useState('');
+  const [authMode,setAuthMode]=useState('signup');
+  const [authLoading,setAuthLoading]=useState(false);
+  const [cloudUserId,setCloudUserId]=useState(null);
+  const [cloudReady,setCloudReady]=useState(false);
   const [tab,setTab]=useState('Explore');
   const [query,setQuery]=useState('');
   const [faculties]=useState(seedFaculties);
@@ -249,10 +255,88 @@ export default function App() {
   useEffect(()=>{ write('nsuk_landmarks',landmarks); },[landmarks]);
   useEffect(()=>{ write('nsuk_points',points); },[points]);
   useEffect(()=>{ write('nsuk_completed',completed); },[completed]);
+
+  async function loadCloudAccount(user){
+    if(!user||!supabase)return;
+    setCloudReady(false);
+    const metadataName=user.user_metadata?.display_name||user.user_metadata?.full_name||'';
+    const [{data:profileRow,error:profileError},{data:progressRow,error:progressError}]=await Promise.all([
+      supabase.from('profiles').select('display_name,email').eq('id',user.id).maybeSingle(),
+      supabase.from('explorer_progress').select('points,completed_challenges,saved_map_points').eq('user_id',user.id).maybeSingle()
+    ]);
+    if(profileError||progressError){setNotice('Your account is signed in, but cloud data could not be loaded. Check that the Supabase database setup has been run.');return;}
+    const cloudProfile={name:profileRow?.display_name||metadataName||user.email?.split('@')[0]||'Explorer',email:user.email||profileRow?.email||''};
+    setProfile(cloudProfile);write('nsuk_profile',cloudProfile);
+    let cloudPoints=Number(progressRow?.points)||0;
+    let cloudCompleted=Array.isArray(progressRow?.completed_challenges)?progressRow.completed_challenges:[];
+    let cloudMapPoints=Array.isArray(progressRow?.saved_map_points)?progressRow.saved_map_points:[];
+    const localProfile=read('nsuk_profile',null);
+    const belongsToSameEmail=localProfile?.email?.toLowerCase()===String(user.email||'').toLowerCase();
+    const localPoints=Number(read('nsuk_points',0))||0;
+    const localCompleted=read('nsuk_completed',[]);
+    const localMapPoints=read('nsuk_landmarks',[]);
+    const cloudIsEmpty=cloudPoints===0&&cloudCompleted.length===0&&cloudMapPoints.length===0;
+    if(cloudIsEmpty&&belongsToSameEmail&&(localPoints>0||localCompleted.length>0||localMapPoints.length>0)){
+      cloudPoints=localPoints;cloudCompleted=localCompleted;cloudMapPoints=localMapPoints;
+      const {error}=await supabase.from('explorer_progress').upsert({user_id:user.id,points:cloudPoints,completed_challenges:cloudCompleted,saved_map_points:cloudMapPoints,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+      if(error){setNotice('Signed in, but your existing device progress could not be transferred yet.');return;}
+      setNotice('Your existing progress has been transferred to your account.');
+    }
+    setPoints(cloudPoints);setCompleted(cloudCompleted);
+    const bundled=loadCampusPins();
+    const merged=[...bundled,...cloudMapPoints].reduce((all,p)=>{const key=String(p.name||'').toLowerCase();const i=all.findIndex(x=>String(x.name||'').toLowerCase()===key);if(i>=0)all[i]=p;else all.push(p);return all;},[]);
+    setLandmarks(merged);
+    setCloudUserId(user.id);setCloudReady(true);
+  }
+
+  useEffect(()=>{
+    if(!isSupabaseConfigured||!supabase)return;
+    let active=true;
+    supabase.auth.getSession().then(({data,error})=>{
+      if(!active)return;
+      if(error){setNotice('Could not restore your account session. Please sign in again.');return;}
+      if(data.session?.user)loadCloudAccount(data.session.user);
+      else{setProfile(null);setCloudUserId(null);setCloudReady(false);}
+    });
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+      if(!active)return;
+      if(session?.user)loadCloudAccount(session.user);
+      else{setProfile(null);setCloudUserId(null);setCloudReady(false);}
+    });
+    return()=>{active=false;subscription.unsubscribe();};
+  },[]);
+
+  useEffect(()=>{
+    if(!isSupabaseConfigured||!supabase||!cloudUserId||!cloudReady)return;
+    const timer=setTimeout(async()=>{
+      const {error}=await supabase.from('explorer_progress').upsert({user_id:cloudUserId,points,completed_challenges:completed,saved_map_points:landmarks,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+      if(error)setNotice('Cloud sync is temporarily unavailable. Your progress remains saved on this device for now.');
+    },450);
+    return()=>clearTimeout(timer);
+  },[points,completed,landmarks,cloudUserId,cloudReady]);
   const filtered=useMemo(()=>faculties.filter(f=>f.name.toLowerCase().includes(query.toLowerCase())),[faculties,query]);
   const filteredLandmarks=useMemo(()=>landmarks.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())),[landmarks,query]);
 
-  function login(e){ e.preventDefault(); if(!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {setNotice('Enter your name and a valid email address.');return;} const p={name:name.trim(),email:email.trim().toLowerCase()}; setProfile(p); write('nsuk_profile',p); awardQuest('profile'); setNotice('Welcome to NSUK Campus Explorer.'); playBuddyVoice('Hello '+p.name.split(' ')[0]+'. Welcome to NSUK Campus Explorer. I’m happy you’re here.'); }
+  async function login(e){
+    e.preventDefault();
+    if(!isSupabaseConfigured||!supabase){setNotice('Online accounts are not configured yet. Please try again after the app update is deployed.');return;}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!password){setNotice('Enter a valid email address and password.');return;}
+    if(authMode==='signup'&&!name.trim()){setNotice('Enter your name to create an account.');return;}
+    setAuthLoading(true);setNotice('');
+    try{
+      if(authMode==='signup'){
+        const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{display_name:name.trim()}}});
+        if(error)throw error;
+        if(!data.session){setNotice('Account created. Check your email for the confirmation link, then return here and sign in.');setAuthMode('signin');}
+        else setNotice('Account created successfully. Welcome to NSUK Campus Explorer!');
+      }else{
+        const {error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
+        if(error)throw error;
+        setNotice('Signed in successfully. Loading your saved progress…');
+      }
+    }catch(error){setNotice(error.message||'Could not complete sign in. Please try again.');}
+    finally{setAuthLoading(false);}
+  }
   function locate(){ if(!navigator.geolocation){setNotice('Location is not supported on this device.');return;} setNotice('Requesting your location…'); navigator.geolocation.getCurrentPosition(pos=>{const c=[pos.coords.latitude,pos.coords.longitude];setUserPosition(c);setMapCenter(c);setNotice('Your current location is shown on the map. You completed the GPS discovery task!');awardQuest('map');},()=>setNotice('Location permission was not granted. You can still explore the map.'),{enableHighAccuracy:true,timeout:12000}); }
   async function searchCampusPlace(e){e.preventDefault();const term=placeSearch.trim();if(!term){setPlaceSearchError('Enter a building or place name to search.');return;}setSearchingPlaces(true);setPlaceSearchError('');setPlaceResults([]);setSelectedPlace(null);try{const q=encodeURIComponent(term+', Nasarawa State University, Keffi, Nigeria');const url='https://photon.komoot.io/api/?lang=en&limit=8&lat=8.84&lon=7.90&q='+q;const response=await fetch(url,{headers:{Accept:'application/geo+json'}});if(!response.ok)throw new Error('Map search is temporarily unavailable.');const data=await response.json();const local=(data.features||[]).filter(feature=>{const coords=feature.geometry?.coordinates||[];const lng=Number(coords[0]),lat=Number(coords[1]);return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=8.70&&lat<=8.95&&lng>=7.75&&lng<=8.02;}).map(feature=>{const props=feature.properties||{};const coords=feature.geometry.coordinates;const name=props.name||props.street||props.locality||term;const area=[props.street,props.district,props.city,props.state,props.country].filter(Boolean).join(', ');return {place_id:String(props.osm_type||'place')+'-'+String(props.osm_id||name),name,display_name:[name,area].filter(Boolean).join(', '),lat:String(coords[1]),lon:String(coords[0])};});setPlaceResults(local);if(!local.length)setPlaceSearchError('No matching mapped place was found around Keffi. Try a shorter name, or use a confirmed pin on the map.');}catch(err){setPlaceSearchError(err.message||'Could not search the map. Check your internet connection and try again.');}finally{setSearchingPlaces(false);}}
   function choosePlace(item){setSelectedPlace(item);setPointName(item.name||placeSearch.trim());setPointLat(String(Number(item.lat)));setPointLng(String(Number(item.lon)));setPlaceSearchError('');}
@@ -304,7 +388,7 @@ export default function App() {
   const badges=[{name:'Little Explorer',emoji:'🌱',threshold:20,description:'Earn your first 20 points'},{name:'Campus Adventurer',emoji:'🧭',threshold:40,description:'Earn 40 points'},{name:'NSUK Star',emoji:'🌟',threshold:60,description:'Earn 60 points'},{name:'Campus Legend',emoji:'👑',threshold:80,description:'Earn 80 points'}];
   const unlockedBadges=badges.filter(b=>points>=b.threshold);
   const nav=[['Explore',Compass],['Faculties',GraduationCap],['Challenges',Trophy],['My Profile',UserRound]];
-  if(!profile)return <main className="login-screen"><div className="login-card"><div className="brand-mark"><Compass size={27}/></div><div className="eyebrow">NASARAWA STATE UNIVERSITY, KEFFI</div><h1>Your campus.<br/><em>Your adventure.</em></h1><p className="muted">Discover places, explore faculties and learn the story of your university.</p><form onSubmit={login} className="login-form"><label>Your name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your name" required /></label><label>Email address<input value={email} onChange={e=>setEmail(e.target.value)} type="email" placeholder="you@example.com" required /></label><button className="primary full" type="submit">Start exploring <ArrowUpRight size={17}/></button></form><div className="privacy-note"><LockKeyhole size={14}/> Your profile is saved locally on this device. No online account is created.</div>{notice&&<div className="notice">{notice}</div>}</div><div className="login-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-label">DISCOVER <span>•</span> LEARN <span>•</span> EXPLORE</div><div className="art-compass"><Compass size={130} strokeWidth={0.8}/></div><div className="art-caption">A new way to experience campus.</div></div></main>;
+  if(!profile)return <main className="login-screen"><div className="login-card"><div className="brand-mark"><Compass size={27}/></div><div className="eyebrow">NASARAWA STATE UNIVERSITY, KEFFI</div><h1>Your campus.<br/><em>Your adventure.</em></h1><p className="muted">Discover places, explore faculties and learn the story of your university.</p><form onSubmit={login} className="login-form">{authMode==='signup'&&<label>Your name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your name" required /></label>}<label>Email address<input value={email} onChange={e=>setEmail(e.target.value)} type="email" placeholder="you@example.com" autoComplete="email" required /></label><label>Password<input value={password} onChange={e=>setPassword(e.target.value)} type="password" autoComplete={authMode==='signup'?'new-password':'current-password'} placeholder="At least 6 characters" minLength={6} required /></label><button className="primary full" type="submit" disabled={authLoading}>{authLoading?(authMode==='signup'?'Creating account…':'Signing in…'):(authMode==='signup'?'Create account':'Sign in')} <ArrowUpRight size={17}/></button></form><button className="text-link auth-switch" type="button" onClick={()=>{setAuthMode(authMode==='signup'?'signin':'signup');setNotice('');}}>{authMode==='signup'?'Already have an account? Sign in':'New here? Create an account'}</button><div className="privacy-note"><LockKeyhole size={14}/> Your account and progress are securely saved online and can be accessed on another device.</div>{notice&&<div className="notice">{notice}</div>}</div><div className="login-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-label">DISCOVER <span>•</span> LEARN <span>•</span> EXPLORE</div><div className="art-compass"><Compass size={130} strokeWidth={0.8}/></div><div className="art-caption">A new way to experience campus.</div></div></main>;
 
   return <div className="app-shell">
     <aside className={'sidebar '+(mobileMenu?'open':'')}><div className="side-brand"><div className="brand-mark small"><Compass size={21}/></div><div><b>NSUK</b><span>CAMPUS EXPLORER</span></div><button className="icon-btn close-menu" onClick={()=>setMobileMenu(false)}><X size={19}/></button></div><div className="side-label">MENU</div><nav>{nav.map(([label,Icon])=><button key={label} className={'nav-link '+(tab===label?'active':'')} onClick={()=>{setTab(label);setMobileMenu(false);}}><Icon size={18}/>{label}{label==='Challenges'&&<span className="nav-count">{completed.length}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="mini-profile"><div className="avatar">{profile.name.charAt(0).toUpperCase()}</div><div><b>{profile.name}</b><span>Campus explorer</span></div></div><div className="side-foot">NSUK • KEFFI, NIGERIA</div></div></aside>
@@ -317,7 +401,7 @@ export default function App() {
       </>}
       {tab==='Faculties'&&<><section className="welcome-row"><div><div className="eyebrow">CAMPUS DIRECTORY</div><h1>Explore <em>faculties.</em></h1><p className="muted">Browse faculty profiles and use public map listings or online place search to preview directions.</p></div></section><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search faculties or saved map points…"/></div><div className="faculty-grid">{filtered.map((f,i)=><article className="faculty-card faculty-card-clickable" key={f.id} role="button" tabIndex={0} onClick={()=>findFacultyOnline(f)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();findFacultyOnline(f);}}}><div className="faculty-photo">{f.image?<><div className="faculty-photo-fallback"><GraduationCap size={34}/><span>{f.short}</span></div><img src={f.image} alt={f.name+' building at Nasarawa State University, Keffi'} loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/><span className="photo-credit">Photo: {f.imageCredit}</span></>:<div className="faculty-photo-fallback no-photo"><GraduationCap size={34}/><b>{f.short}</b><span>Faculty photo coming soon</span></div>}</div><div className="faculty-card-content"><div className="faculty-card-top"><span className="faculty-monogram large">{f.short}</span><span className="status-tag">{f.campus}</span></div><h3>{f.name}</h3><p>{f.description}</p><div className="card-bottom"><span><Navigation size={14}/> Tap to get directions</span></div></div></article>)}</div><div className="panel campus-places-panel"><div className="eyebrow">CAMPUS LIFE & LANDMARKS</div><h2>Find places around campus</h2><p className="muted">Tap a place to search OpenStreetMap for its location. Only a returned map result can be saved as a pin; unverified locations are clearly labelled.</p><div className="campus-place-grid">{['Girls Hostel','Boys Hostel','Sports Complex','School Field','Convocation Square','Main Library','School Clinic','Administrative Block','Extension Area'].map(place=><button className="quick-faculty" key={place} onClick={()=>{const pin=landmarks.find(p=>p.name.toLowerCase()===place.toLowerCase());if(pin){setSelected(pin);setMapCenter([Number(pin.lat),Number(pin.lng)]);setTab('Explore');setNotice(place+' location loaded from a public map listing. Please treat approximate pins as provisional until checked on site.');return;}setPointName(place);setPointCategory(place.toLowerCase().includes('hostel')?'Hostel':place.toLowerCase().includes('field')||place.toLowerCase().includes('sports')?'Sports':'Landmark');setPlaceSearch(place+' NSUK Keffi');setPlaceResults([]);setSelectedPlace(null);setPointLat('');setPointLng('');setShowAdd(true);}}><MapPin size={16}/><span>{place}</span><ChevronRight size={15}/></button>)}</div></div><div className="panel directory-note"><Sparkles size={19}/><div><b>Help complete the campus directory</b><p className="muted">Official faculty descriptions, photos and building coordinates should be confirmed from NSUK sources before publication.</p></div></div>{filteredLandmarks.length>0&&<div className="panel"><h2>Saved map points</h2>{filteredLandmarks.map(p=><div className="saved-row" key={p.id}><MapPin size={17}/><div><b>{p.name}</b><span>{p.category} · {p.lat}, {p.lng}</span></div><button className="text-link" onClick={()=>{setSelected(p);setMapCenter([p.lat,p.lng]);setTab('Explore');previewDirections(p);}}>Directions</button></div>)}</div>}</>}
       {tab==='Challenges'&&<><section className="welcome-row"><div><div className="eyebrow">LEARN AS YOU EXPLORE</div><h1>Campus <em>challenges.</em></h1><p className="muted">Points are earned automatically when you complete real activities. No claiming or collecting rewards manually!</p></div><div className="points-large"><Trophy size={22}/><b>{points}</b><span>TOTAL POINTS</span></div></section><div className="challenge-list">{quests.map((q,i)=><article className="challenge-card" key={q.id}><div className="challenge-number">0{i+1}</div><div className="challenge-info"><span className="eyebrow">{completed.includes(q.id)?'ACHIEVEMENT COMPLETE':'HOW TO UNLOCK'}</span><h3>{q.title}</h3><p>{q.detail}</p><span className="reward"><Award size={14}/> +{q.reward} points</span></div><span className={completed.includes(q.id)?'completed-btn':'quest-locked'}>{completed.includes(q.id)?<><CheckCircle2 size={16}/> Completed</>:<><LockKeyhole size={15}/> Not yet earned</>}</span></article>)}</div><div className="panel directory-note"><Trophy size={19}/><div><b>Badges are automatic achievements</b><p className="muted">Your badges unlock as soon as your total points reach each milestone. Keep exploring to earn them!</p></div></div></>}
-      {tab==='My Profile'&&<><section className="welcome-row"><div><div className="eyebrow">EXPLORER ACCOUNT</div><h1>Your <em>profile.</em></h1><p className="muted">Your progress is stored on this device.</p></div></section><div className="profile-layout"><div className="panel profile-card"><div className="profile-avatar">{profile.name.charAt(0).toUpperCase()}</div><h2>{profile.name}</h2><p className="muted">{profile.email}</p><span className="status-tag">LOCAL PROFILE</span><div className="profile-stats"><div><b>{points}</b><span>Points</span></div><div><b>{completed.length}</b><span>Challenges</span></div><div><b>{landmarks.length}</b><span>Map points</span></div></div><button className="outline full" onClick={()=>{localStorage.removeItem('nsuk_profile');setProfile(null);}}> <LogOut size={16}/> Sign out</button></div><div className="panel badge-panel"><div className="eyebrow">YOUR TROPHY SHELF</div><h2>Achievements & badges</h2><p className="muted">Badges unlock automatically when you reach the required points. No manual collection.</p><div className="badge-grid">{badges.map(b=><div className={'achievement-badge '+(points>=b.threshold?'unlocked':'locked')} key={b.name}><span className="achievement-emoji">{b.emoji}</span><b>{b.name}</b><small>{b.description}</small><span className="badge-threshold">{points>=b.threshold?'UNLOCKED':'🔒 '+b.threshold+' pts'}</span></div>)}</div><p className="badge-progress">{unlockedBadges.length} of {badges.length} badges unlocked · {Math.max(0,(badges.find(b=>points<b.threshold)?.threshold||badges[badges.length-1].threshold)-points)} points to next badge</p></div><div className="panel profile-info"><div className="eyebrow">ABOUT YOUR DATA</div><h2>Private by design.</h2><p className="muted">Your profile, points, completed challenges and saved map points are kept in this browser's local storage. They do not sync to another phone and clearing browser data may erase them.</p><div className="privacy-row"><LockKeyhole size={17}/><span>No external login server</span></div><div className="privacy-row"><MapIcon size={17}/><span>Map tiles require an internet connection</span></div><div className="privacy-row"><Navigation size={17}/><span>GPS access requires your permission</span></div></div></div></>}
+      {tab==='My Profile'&&<><section className="welcome-row"><div><div className="eyebrow">EXPLORER ACCOUNT</div><h1>Your <em>profile.</em></h1><p className="muted">Your progress is saved to your account and syncs across devices.</p></div></section><div className="profile-layout"><div className="panel profile-card"><div className="profile-avatar">{profile.name.charAt(0).toUpperCase()}</div><h2>{profile.name}</h2><p className="muted">{profile.email}</p><span className="status-tag">CLOUD ACCOUNT</span><div className="profile-stats"><div><b>{points}</b><span>Points</span></div><div><b>{completed.length}</b><span>Challenges</span></div><div><b>{landmarks.length}</b><span>Map points</span></div></div><button className="outline full" onClick={async()=>{if(supabase)await supabase.auth.signOut();localStorage.removeItem('nsuk_profile');setCloudUserId(null);setCloudReady(false);setProfile(null);}}> <LogOut size={16}/> Sign out</button></div><div className="panel badge-panel"><div className="eyebrow">YOUR TROPHY SHELF</div><h2>Achievements & badges</h2><p className="muted">Badges unlock automatically when you reach the required points. No manual collection.</p><div className="badge-grid">{badges.map(b=><div className={'achievement-badge '+(points>=b.threshold?'unlocked':'locked')} key={b.name}><span className="achievement-emoji">{b.emoji}</span><b>{b.name}</b><small>{b.description}</small><span className="badge-threshold">{points>=b.threshold?'UNLOCKED':'🔒 '+b.threshold+' pts'}</span></div>)}</div><p className="badge-progress">{unlockedBadges.length} of {badges.length} badges unlocked · {Math.max(0,(badges.find(b=>points<b.threshold)?.threshold||badges[badges.length-1].threshold)-points)} points to next badge</p></div><div className="panel profile-info"><div className="eyebrow">ABOUT YOUR DATA</div><h2>Private by design.</h2><p className="muted">Your account is managed by Supabase Authentication. Your points, completed challenges and saved map points are stored in a private cloud database and sync when you sign in on another device.</p><div className="privacy-row"><LockKeyhole size={17}/><span>Each account can access only its own progress</span></div><div className="privacy-row"><MapIcon size={17}/><span>Map tiles require an internet connection</span></div><div className="privacy-row"><Navigation size={17}/><span>GPS access requires your permission</span></div></div></div></>}
       <CampusBuddy explorerName={profile.name} />
       {notice&&<div className="toast" role="status">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
       </div><footer className="footer">NSUK CAMPUS EXPLORER <span>Built for learning, discovery and campus navigation.</span></footer>
