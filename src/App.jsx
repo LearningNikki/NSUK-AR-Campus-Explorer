@@ -103,7 +103,8 @@ function CampusBuddy({explorerName}){
   const [line,setLine]=useState(0);
   const [showBubble,setShowBubble]=useState(false);
   const audioRef=useRef(null);
-  const firstName=(explorerName||"explorer").split(" ")[0];\n  const lines=[`Hello ${firstName}. Welcome to NSUK Campus Explorer. I’m happy you’re here. 🌸`,"There are faculties to discover and little campus stories waiting for you. ⭐","Whenever you’re ready, let’s explore the campus together. 💗","Take your time. Every new place is something lovely to learn. ✨"];
+  const firstName=(explorerName||"explorer").split(" ")[0];
+  const lines=[`Hello ${firstName}. Welcome to NSUK Campus Explorer. I’m happy you’re here. 🌸`,"There are faculties to discover and little campus stories waiting for you. ⭐","Whenever you’re ready, let’s explore the campus together. 💗","Take your time. Every new place is something lovely to learn. ✨"];
   function tapBuddy(){
     const next=showBubble?(line+1)%lines.length:0;
     setLine(next);
