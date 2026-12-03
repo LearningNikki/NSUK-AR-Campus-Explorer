@@ -265,12 +265,12 @@ export default function App() {
       supabase.from('explorer_progress').select('points,completed_challenges,saved_map_points').eq('user_id',user.id).maybeSingle()
     ]);
     if(profileError||progressError){setNotice('Your account is signed in, but cloud data could not be loaded. Check that the Supabase database setup has been run.');return;}
+    const localProfile=read('nsuk_profile',null);
     const cloudProfile={name:profileRow?.display_name||metadataName||user.email?.split('@')[0]||'Explorer',email:user.email||profileRow?.email||''};
     setProfile(cloudProfile);write('nsuk_profile',cloudProfile);
     let cloudPoints=Number(progressRow?.points)||0;
     let cloudCompleted=Array.isArray(progressRow?.completed_challenges)?progressRow.completed_challenges:[];
     let cloudMapPoints=Array.isArray(progressRow?.saved_map_points)?progressRow.saved_map_points:[];
-    const localProfile=read('nsuk_profile',null);
     const belongsToSameEmail=localProfile?.email?.toLowerCase()===String(user.email||'').toLowerCase();
     const localPoints=Number(read('nsuk_points',0))||0;
     const localCompleted=read('nsuk_completed',[]);
