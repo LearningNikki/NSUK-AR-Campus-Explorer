@@ -31,7 +31,7 @@ test('faculty selection shows the current destination and navigation can start',
   await page.getByRole('button', { name: 'Faculties' }).click();
   const facultyCard = page.locator('.faculty-card').filter({ hasText: 'Faculty of Administration' });
   await expect(facultyCard).toBeVisible();
-  await facultyCard.getByRole('button', { name: 'View on map' }).click();
+  await facultyCard.click();
 
   await expect(page.getByText('SELECTED DESTINATION')).toBeVisible();
   await expect(page.locator('.destination-meta')).toContainText('8.841228, 7.901223');
