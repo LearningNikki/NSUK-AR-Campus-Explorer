@@ -95,36 +95,62 @@ async function getWalkingRoute(from,to){
 
 function playBuddyVoice(message,onStatus=()=>{}){
   let fallbackStarted=false;
+  let started=false;
+  let finished=false;
   let startTimer=null;
   let audio=null;
+  let utterance=null;
+  const clearStartTimer=()=>{if(startTimer){clearTimeout(startTimer);startTimer=null;}};
   const onlineFallback=()=>{
-    if(fallbackStarted)return audio;
+    if(fallbackStarted||finished)return audio;
     fallbackStarted=true;
-    if(startTimer)clearTimeout(startTimer);
+    clearStartTimer();
     try{window.speechSynthesis?.cancel();}catch(e){}
-    audio=new Audio();
-    audio.preload='auto'; audio.volume=1;
-    audio.onplaying=()=>onStatus('playing');
-    audio.onended=()=>onStatus('ready');
-    audio.onerror=()=>onStatus('error');
-    audio.src='https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q='+encodeURIComponent(message);
-    audio.play().catch(()=>onStatus('error'));
+    try{
+      audio=new Audio();
+      audio.preload='auto';
+      audio.volume=1;
+      audio.onplaying=()=>{started=true;onStatus('playing');};
+      audio.onended=()=>{finished=true;onStatus('ready');};
+      audio.onerror=()=>{finished=true;onStatus('error');};
+      audio.src='https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q='+encodeURIComponent(message);
+      const playback=audio.play();
+      if(playback?.catch)playback.catch(()=>{finished=true;onStatus('error');});
+    }catch(e){finished=true;onStatus('error');}
     return audio;
+  };
+  const stop=()=>{
+    finished=true;
+    clearStartTimer();
+    try{window.speechSynthesis?.cancel();}catch(e){}
+    if(audio){try{audio.pause();audio.currentTime=0;}catch(e){}}
   };
   try{
     if('speechSynthesis' in window && typeof SpeechSynthesisUtterance!=='undefined'){
-      window.speechSynthesis.cancel();
-      const utterance=new SpeechSynthesisUtterance(message);
-      utterance.lang='en-US'; utterance.rate=0.9; utterance.pitch=1.12; utterance.volume=1;
-      const voices=window.speechSynthesis.getVoices();
-      const preferred=voices.find(v=>/female|woman|zira|samantha|google.*female/i.test(v.name+' '+v.voiceURI))||voices.find(v=>/^en/i.test(v.lang));
+      const synth=window.speechSynthesis;
+      synth.cancel();
+      const voices=synth.getVoices();
+      utterance=new SpeechSynthesisUtterance(message);
+      utterance.lang='en-US';
+      utterance.rate=0.92;
+      utterance.pitch=1.08;
+      utterance.volume=1;
+      const preferred=voices.find(v=>/female|woman|zira|samantha|google.*female/i.test(v.name+' '+v.voiceURI))||voices.find(v=>/^en(-|$)/i.test(v.lang));
       if(preferred)utterance.voice=preferred;
-      utterance.onstart=()=>{if(startTimer)clearTimeout(startTimer);onStatus('playing');};
-      utterance.onend=()=>{if(startTimer)clearTimeout(startTimer);onStatus('ready');};
-      utterance.onerror=()=>onlineFallback();
-      startTimer=setTimeout(()=>{if(!fallbackStarted&&!window.speechSynthesis.speaking)onlineFallback();},2500);
-      window.speechSynthesis.speak(utterance);
-      return {pause:()=>{if(startTimer)clearTimeout(startTimer);window.speechSynthesis.cancel();if(audio)audio.pause();}};
+      utterance.onstart=()=>{started=true;clearStartTimer();onStatus('playing');};
+      utterance.onend=()=>{finished=true;clearStartTimer();onStatus('ready');};
+      utterance.onerror=(event)=>{clearStartTimer();if(!finished&&event?.error!=='canceled')onlineFallback();};
+      synth.resume();
+      synth.speak(utterance);
+      // Android Chrome can take several seconds to initialise its speech engine.
+      // Do not switch to network audio after the old 2.5-second false timeout.
+      startTimer=setTimeout(()=>{
+        if(!started&&!finished&&!fallbackStarted){
+          if(synth.speaking||synth.pending){startTimer=setTimeout(()=>{if(!started&&!finished)onlineFallback();},5000);}
+          else onlineFallback();
+        }
+      },6000);
+      return {pause:stop};
     }
   }catch(e){}
   return onlineFallback();
