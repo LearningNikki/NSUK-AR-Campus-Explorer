@@ -135,10 +135,10 @@ h2{color:#57446d}.eyebrow{color:#bd65a0!important;letter-spacing:.12em!important
 
 /* Chibi campus guide: a tiny animated welcome companion */
 .campus-buddy{position:fixed;right:22px;bottom:22px;z-index:1200;display:flex;flex-direction:column;align-items:flex-end;gap:5px;pointer-events:none}
-.campus-buddy button{pointer-events:auto}
-.buddy-speech{max-width:235px;border:2px solid #f4cde4;background:#fffafd;color:#76518d;border-radius:19px 19px 5px 19px;padding:11px 14px;box-shadow:0 5px 0 #e9d5ed,0 10px 25px #70459e20;font:800 12px/1.45 'Nunito',sans-serif;text-align:left;animation:bubble-pop .5s both}
+.campus-buddy button{pointer-events:auto;cursor:pointer}
+.buddy-speech{max-width:235px;border:2px solid rgba(244,205,228,.82);background:rgba(255,250,253,.88);color:#76518d;border-radius:19px 19px 5px 19px;padding:11px 14px;box-shadow:0 5px 0 rgba(233,213,237,.62),0 10px 25px #70459e20;font:800 12px/1.45 'Nunito',sans-serif;text-align:left;backdrop-filter:blur(5px);animation:bubble-pop .5s both}
 .buddy-speech span{display:block;color:#e26ca8;font-size:9px;margin-top:4px;letter-spacing:.06em}
-.buddy-character{width:104px;height:130px;position:relative;border:0;background:transparent;filter:drop-shadow(0 5px 3px #69408b20);animation:buddy-bob 2.7s ease-in-out infinite}
+.buddy-character{width:104px;height:130px;position:relative;border:0;background:transparent;opacity:.88;filter:drop-shadow(0 5px 3px #69408b20);animation:buddy-bob 2.7s ease-in-out infinite;touch-action:manipulation}
 .buddy-hair{position:absolute;left:20px;top:8px;width:64px;height:70px;background:#58356e;border-radius:48% 48% 42% 42%;z-index:1;box-shadow:inset -7px 2px #79519a}
 .buddy-hair:before,.buddy-hair:after{content:'';position:absolute;background:#58356e}
 .buddy-hair:before{width:25px;height:39px;left:-7px;top:28px;border-radius:70% 15% 70% 50%;transform:rotate(12deg)}
