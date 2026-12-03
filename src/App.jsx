@@ -89,38 +89,36 @@ async function getWalkingRoute(from,to){
   return {coordinates,distance:r.distance,duration:r.duration,steps};
 }
 
+function playBuddyVoice(message){
+  // Online English voice audio; deliberately does not use the device speech engine.
+  const url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-US&q='+encodeURIComponent(message);
+  const audio=new Audio(url);
+  audio.preload='auto';
+  audio.volume=0.72;
+  audio.play().catch(()=>{});
+  return audio;
+}
+
 function CampusBuddy(){
   const [line,setLine]=useState(0);
-  const [position,setPosition]=useState(null);
-  const dragRef=useRef(null);
-  const suppressClick=useRef(false);
-  const lines=["Hiii, explorer! 🌸 Welcome to NSUK! Ready for an adventure?","Psst… there are faculties to discover and quests to complete! ⭐","You’ve got this! Let’s explore the campus together! 💖","Every great explorer earns stars. Keep going! ✨"];
-  function nextLine(){if(suppressClick.current){suppressClick.current=false;return;}setLine(current=>(current+1)%lines.length);}
-  function startDrag(e){
-    if(e.button!==undefined&&e.button!==0)return;
-    const rect=e.currentTarget.parentElement.getBoundingClientRect();
-    dragRef.current={pointerId:e.pointerId,offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top,startX:e.clientX,startY:e.clientY,moved:false};
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+  const [showBubble,setShowBubble]=useState(false);
+  const audioRef=useRef(null);
+  const lines=["Hello, explorer. Welcome to NSUK Campus Explorer. I’m happy you’re here. 🌸","There are faculties to discover and little campus stories waiting for you. ⭐","Whenever you’re ready, let’s explore the campus together. 💗","Take your time. Every new place is something lovely to learn. ✨"];
+  function tapBuddy(){
+    const next=showBubble?(line+1)%lines.length:0;
+    setLine(next);
+    setShowBubble(true);
+    if(audioRef.current){audioRef.current.pause();audioRef.current.currentTime=0;}
+    audioRef.current=playBuddyVoice(lines[next]);
   }
-  function moveDrag(e){
-    const d=dragRef.current;if(!d||d.pointerId!==e.pointerId)return;
-    if(Math.abs(e.clientX-d.startX)+Math.abs(e.clientY-d.startY)>6)d.moved=true;
-    if(!d.moved)return;
-    suppressClick.current=true;
-    const buddy=e.currentTarget.parentElement;
-    const maxX=Math.max(8,window.innerWidth-buddy.offsetWidth-8);
-    const maxY=Math.max(8,window.innerHeight-buddy.offsetHeight-8);
-    setPosition({x:Math.max(8,Math.min(maxX,e.clientX-d.offsetX)),y:Math.max(8,Math.min(maxY,e.clientY-d.offsetY))});
-  }
-  function endDrag(e){if(dragRef.current?.pointerId===e.pointerId){if(dragRef.current.moved)suppressClick.current=true;dragRef.current=null;}}
-  return <div className="campus-buddy" aria-label="Movable cartoon campus guide" style={position?{left:position.x,top:position.y,right:'auto',bottom:'auto'}:undefined}>
-    <div className="buddy-speech" aria-live="polite">{lines[line]}</div>
-    <button className="buddy-character" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={nextLine} aria-label="Drag to move the campus guide or tap to see another message">
+  useEffect(()=>()=>{if(audioRef.current)audioRef.current.pause();},[]);
+  return <div className="campus-buddy" aria-label="Campus guide">
+    {showBubble&&<div className="buddy-speech" aria-live="polite">{lines[line]}</div>}
+    <button className="buddy-character" onClick={tapBuddy} aria-label="Tap to hear your campus guide">
       <span className="buddy-sparkle sparkle-a">✦</span><span className="buddy-sparkle sparkle-b">♡</span>
       <span className="buddy-hair"><i></i></span><span className="buddy-face"><i className="buddy-eye eye-left"></i><i className="buddy-eye eye-right"></i><i className="buddy-blush blush-left"></i><i className="buddy-blush blush-right"></i><i className="buddy-mouth"></i></span>
       <span className="buddy-body"><i className="buddy-bow">🎀</i></span>
     </button>
-    <span className="buddy-move-tip">Drag me</span>
   </div>;
 }
 function Recenter({ center }) { const map=useMap(); useEffect(()=>{ if(center) map.flyTo(center, 17, {duration:1.2}); },[center,map]); return null; }
@@ -181,7 +179,7 @@ export default function App() {
   const filtered=useMemo(()=>faculties.filter(f=>f.name.toLowerCase().includes(query.toLowerCase())),[faculties,query]);
   const filteredLandmarks=useMemo(()=>landmarks.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())),[landmarks,query]);
 
-  function login(e){ e.preventDefault(); if(!name.trim() || !/^\S+@\S+\.\S+$/.test(email)) {setNotice('Enter your name and a valid email address.');return;} const p={name:name.trim(),email:email.trim().toLowerCase()}; setProfile(p); write('nsuk_profile',p); awardQuest('profile'); setNotice('Welcome to NSUK Campus Explorer.'); }
+  function login(e){ e.preventDefault(); if(!name.trim() || !/^\\S+@\\S+\\.\\S+$/.test(email)) {setNotice('Enter your name and a valid email address.');return;} const p={name:name.trim(),email:email.trim().toLowerCase()}; setProfile(p); write('nsuk_profile',p); awardQuest('profile'); setNotice('Welcome to NSUK Campus Explorer.'); playBuddyVoice('Hello '+p.name.split(' ')[0]+'. Welcome to NSUK Campus Explorer. I’m happy you’re here.'); }
   function locate(){ if(!navigator.geolocation){setNotice('Location is not supported on this device.');return;} setNotice('Requesting your location…'); navigator.geolocation.getCurrentPosition(pos=>{const c=[pos.coords.latitude,pos.coords.longitude];setUserPosition(c);setMapCenter(c);setNotice('Your current location is shown on the map. You completed the GPS discovery task!');awardQuest('map');},()=>setNotice('Location permission was not granted. You can still explore the map.'),{enableHighAccuracy:true,timeout:12000}); }
   async function searchCampusPlace(e){e.preventDefault();const term=placeSearch.trim();if(!term){setPlaceSearchError('Enter a building or place name to search.');return;}setSearchingPlaces(true);setPlaceSearchError('');setPlaceResults([]);setSelectedPlace(null);try{const q=encodeURIComponent(term+', Nasarawa State University, Keffi, Nigeria');const url='https://photon.komoot.io/api/?lang=en&limit=8&lat=8.84&lon=7.90&q='+q;const response=await fetch(url,{headers:{Accept:'application/geo+json'}});if(!response.ok)throw new Error('Map search is temporarily unavailable.');const data=await response.json();const local=(data.features||[]).filter(feature=>{const coords=feature.geometry?.coordinates||[];const lng=Number(coords[0]),lat=Number(coords[1]);return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=8.70&&lat<=8.95&&lng>=7.75&&lng<=8.02;}).map(feature=>{const props=feature.properties||{};const coords=feature.geometry.coordinates;const name=props.name||props.street||props.locality||term;const area=[props.street,props.district,props.city,props.state,props.country].filter(Boolean).join(', ');return {place_id:String(props.osm_type||'place')+'-'+String(props.osm_id||name),name,display_name:[name,area].filter(Boolean).join(', '),lat:String(coords[1]),lon:String(coords[0])};});setPlaceResults(local);if(!local.length)setPlaceSearchError('No matching mapped place was found around Keffi. Try a shorter name, or use a confirmed pin on the map.');}catch(err){setPlaceSearchError(err.message||'Could not search the map. Check your internet connection and try again.');}finally{setSearchingPlaces(false);}}
   function choosePlace(item){setSelectedPlace(item);setPointName(item.name||placeSearch.trim());setPointLat(String(Number(item.lat)));setPointLng(String(Number(item.lon)));setPlaceSearchError('');}
