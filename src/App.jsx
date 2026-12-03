@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Compass, Map as MapIcon, GraduationCap, Trophy, UserRound, Search, LocateFixed, Navigation, BookOpen, MapPin, ArrowUpRight, LogOut, Plus, CheckCircle2, LockKeyhole, Sparkles, Menu, X, ChevronRight, Target, Award, Clock3 } from 'lucide-react';
@@ -94,66 +96,76 @@ async function getWalkingRoute(from,to){
 }
 
 function playBuddyVoice(message,onStatus=()=>{}){
-  let fallbackStarted=false;
-  let started=false;
-  let finished=false;
-  let startTimer=null;
-  let audio=null;
+  let stopped=false;
   let utterance=null;
-  const clearStartTimer=()=>{if(startTimer){clearTimeout(startTimer);startTimer=null;}};
-  const onlineFallback=()=>{
-    if(fallbackStarted||finished)return audio;
-    fallbackStarted=true;
-    clearStartTimer();
-    try{window.speechSynthesis?.cancel();}catch(e){}
-    try{
-      audio=new Audio();
-      audio.preload='auto';
-      audio.volume=1;
-      audio.onplaying=()=>{started=true;onStatus('playing');};
-      audio.onended=()=>{finished=true;onStatus('ready');};
-      audio.onerror=()=>{finished=true;onStatus('error');};
-      audio.src='https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q='+encodeURIComponent(message);
-      const playback=audio.play();
-      if(playback?.catch)playback.catch(()=>{finished=true;onStatus('error');});
-    }catch(e){finished=true;onStatus('error');}
-    return audio;
-  };
+  let startTimer=null;
+  const isNative=Capacitor.isNativePlatform();
   const stop=()=>{
-    finished=true;
-    clearStartTimer();
-    try{window.speechSynthesis?.cancel();}catch(e){}
-    if(audio){try{audio.pause();audio.currentTime=0;}catch(e){}}
+    stopped=true;
+    if(startTimer)clearTimeout(startTimer);
+    if(isNative){
+      TextToSpeech.stop().catch(()=>{});
+    }else{
+      try{window.speechSynthesis?.cancel();}catch(e){}
+    }
   };
+
+  if(isNative){
+    // Use Android's native TextToSpeech engine instead of an unofficial
+    // remote audio URL, so spoken guidance does not depend on a TTS website.
+    TextToSpeech.stop().catch(()=>{});
+    onStatus('playing');
+    TextToSpeech.speak({
+      text:message,
+      lang:'en-US',
+      rate:0.92,
+      pitch:1.05,
+      volume:1,
+      queueStrategy:0
+    }).then(()=>{
+      if(!stopped)onStatus('ready');
+    }).catch(()=>{
+      if(!stopped)onStatus('error');
+    });
+    return {pause:stop};
+  }
+
   try{
-    if('speechSynthesis' in window && typeof SpeechSynthesisUtterance!=='undefined'){
-      const synth=window.speechSynthesis;
-      synth.cancel();
-      const voices=synth.getVoices();
-      utterance=new SpeechSynthesisUtterance(message);
-      utterance.lang='en-US';
-      utterance.rate=0.92;
-      utterance.pitch=1.08;
-      utterance.volume=1;
-      const preferred=voices.find(v=>/female|woman|zira|samantha|google.*female/i.test(v.name+' '+v.voiceURI))||voices.find(v=>/^en(-|$)/i.test(v.lang));
-      if(preferred)utterance.voice=preferred;
-      utterance.onstart=()=>{started=true;clearStartTimer();onStatus('playing');};
-      utterance.onend=()=>{finished=true;clearStartTimer();onStatus('ready');};
-      utterance.onerror=(event)=>{clearStartTimer();if(!finished&&event?.error!=='canceled')onlineFallback();};
-      synth.resume();
-      synth.speak(utterance);
-      // Android Chrome can take several seconds to initialise its speech engine.
-      // Do not switch to network audio after the old 2.5-second false timeout.
-      startTimer=setTimeout(()=>{
-        if(!started&&!finished&&!fallbackStarted){
-          if(synth.speaking||synth.pending){startTimer=setTimeout(()=>{if(!started&&!finished)onlineFallback();},5000);}
-          else onlineFallback();
-        }
-      },6000);
+    if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+      onStatus('error');
       return {pause:stop};
     }
-  }catch(e){}
-  return onlineFallback();
+    const synth=window.speechSynthesis;
+    synth.cancel();
+    utterance=new SpeechSynthesisUtterance(message);
+    utterance.lang='en-US';
+    utterance.rate=0.92;
+    utterance.pitch=1.05;
+    utterance.volume=1;
+    const voices=synth.getVoices();
+    const preferred=voices.find(v=>/female|woman|zira|samantha|google.*female/i.test(v.name+' '+v.voiceURI))||voices.find(v=>/^en(-|$)/i.test(v.lang));
+    if(preferred)utterance.voice=preferred;
+    utterance.onstart=()=>{
+      if(startTimer)clearTimeout(startTimer);
+      if(!stopped)onStatus('playing');
+    };
+    utterance.onend=()=>{
+      if(startTimer)clearTimeout(startTimer);
+      if(!stopped)onStatus('ready');
+    };
+    utterance.onerror=()=>{
+      if(startTimer)clearTimeout(startTimer);
+      if(!stopped)onStatus('error');
+    };
+    synth.resume();
+    synth.speak(utterance);
+    startTimer=setTimeout(()=>{
+      if(!stopped&&!synth.speaking&&!synth.pending)onStatus('error');
+    },10000);
+  }catch(e){
+    onStatus('error');
+  }
+  return {pause:stop};
 }
 function CampusBuddy({explorerName}){
   const [line,setLine]=useState(0);
