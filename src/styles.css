@@ -209,3 +209,14 @@ h2{color:#57446d}.eyebrow{color:#bd65a0!important;letter-spacing:.12em!important
 .department-list button:hover{background:#ffeaf4;border-color:#edb9d3}
 .department-modal p{line-height:1.65;color:#7d718c}
 @media(max-width:420px){.department-list{grid-template-columns:1fr}}
+
+
+/* Always-visible department and campus place directory */
+.campus-places-panel{margin:18px 0}
+.campus-places-panel h2{margin:5px 0 6px}
+.campus-place-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.campus-place-grid .quick-faculty{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;border:1px solid #f0ddec;border-radius:13px;background:#fff8fc;color:#765582;text-align:left;font:800 11px 'Nunito',sans-serif}
+.campus-place-grid .quick-faculty span{flex:1}
+.campus-place-grid .quick-faculty:hover{background:#ffeaf4;border-color:#eab8d7}
+.department-list{display:grid!important}
+@media(max-width:520px){.campus-place-grid{grid-template-columns:1fr}}
